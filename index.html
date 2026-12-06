@@ -32,7 +32,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;p
  <div class="brand"><span class="moon">☾</span><div><h1>HANDMADE UNDER THE STARS</h1><small>Business Manager · Private workspace</small></div></div>
 </header>
 <nav class="tabs" id="tabs">
- <button data-page="home" class="active">Overview</button><button data-page="materials">Materials</button><button data-page="products">Products</button><button data-page="production">Production</button><button data-page="inventory">Inventory</button><button data-page="sales">Sales</button><button data-page="backup">Backup</button>
+ <button data-page="home" class="active">Overview</button><button data-page="materials">Materials</button><button data-page="purchases">Purchases</button><button data-page="suppliers">Suppliers</button><button data-page="products">Products</button><button data-page="production">Production</button><button data-page="inventory">Inventory</button><button data-page="sales">Sales</button><button data-page="backup">Backup</button>
 </nav>
 <main>
 <section id="home" class="page">
@@ -54,6 +54,26 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;p
  <div id="materialForm" class="card hidden"></div><div class="card"><div id="materialList"></div></div>
 </section>
 
+<section id="purchases" class="page hidden">
+ <h2>Purchases</h2><p class="sub">Record material purchases, keep taxes separate and automatically increase supply stock.</p>
+ <div class="card"><h3>Record a purchase</h3><div class="formgrid">
+  <div class="full"><label>Material</label><select id="buyMaterial"></select></div>
+  <div class="full"><label>Supplier (optional)</label><select id="buySupplier"></select></div>
+  <div><label>Quantity purchased</label><input id="buyQty" type="number" min=".001" step="any" placeholder="e.g. 198"></div>
+  <div><label>Purchase date</label><input id="buyDate" type="date"></div>
+  <div><label>Pre-tax subtotal (CAD)</label><input id="buyCost" type="number" min="0" step=".01" placeholder="e.g. 8.99"></div>
+  <div><label>Tax paid (CAD)</label><input id="buyTax" type="number" min="0" step=".01" value="0"></div>
+  <div><label>Receipt / reference number</label><input id="buyReceipt" placeholder="Optional"></div>
+  <div><label>Payment method (optional)</label><input id="buyPayment" placeholder="Cash, debit, etc."></div>
+  <div class="full"><label>Notes</label><input id="buyNotes" placeholder="Colour, size, sale price, etc."></div>
+ </div><div id="buyPreview" class="notice">Choose a material to see its unit.</div>
+ <button class="primary" onclick="recordPurchase()">Save purchase & update stock</button></div>
+ <div class="card"><h3>Purchase history</h3><div id="purchaseList"></div></div>
+</section>
+<section id="suppliers" class="page hidden">
+ <div class="row"><div><h2>Suppliers</h2><p class="sub">Keep supplier details in one place.</p></div><button class="primary" onclick="supplierForm()">＋ Add</button></div>
+ <div id="supplierForm" class="card hidden"></div><div class="card"><div id="supplierList"></div></div>
+</section>
 <section id="products" class="page hidden">
  <div class="row"><div><h2>Products</h2><p class="sub">Crochet designs and baking recipes.</p></div><button class="primary" onclick="productForm()">＋ Add</button></div>
  <div id="productForm" class="card hidden"></div><div class="card"><div id="productList"></div></div>
@@ -108,8 +128,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;p
 const KEY='huts_business_manager_v1';
 const today=()=>new Date().toISOString().slice(0,10);
 let db=load();
-function blank(){return {version:1,materials:[],products:[],production:[],stock:[],sales:[],movements:[]}}
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||blank()}catch(e){return blank()}}
+function blank(){return {version:2,materials:[],suppliers:[],purchases:[],products:[],production:[],stock:[],sales:[],movements:[]}}
+function load(){try{let x=JSON.parse(localStorage.getItem(KEY))||blank();x={...blank(),...x};x.materials=x.materials.map(m=>({...m,openingQty:m.openingQty??m.qty,openingCost:m.openingCost??m.cost}));return x}catch(e){return blank()}}
 function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
 function id(){return crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)}
 function money(n){return new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'}).format(Number(n)||0)}
@@ -117,7 +137,13 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function go(page){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));window.scrollTo(0,0);render()}
 document.getElementById('tabs').addEventListener('click',e=>{let b=e.target.closest('button[data-page]');if(b)go(b.dataset.page)});
 function stockQty(pid){return db.stock.filter(s=>s.productId===pid).reduce((a,s)=>a+s.qty,0)}
-function unitCost(m){return (Number(m.cost)||0)/(Number(m.qty)||1)}
+function unitCost(m){
+ let history=db.purchases.filter(x=>x.materialId===m.id);
+ let openingQty=Number(m.openingQty??m.qty)||0, openingCost=Number(m.openingCost??m.cost)||0;
+ let totalQty=openingQty+history.reduce((a,x)=>a+Number(x.qty||0),0);
+ let totalCost=openingCost+history.reduce((a,x)=>a+Number(x.subtotal||0),0);
+ return totalQty>0?totalCost/totalQty:0;
+}
 function costPerUnit(p){return (p.components||[]).reduce((sum,c)=>{let m=db.materials.find(x=>x.id===c.materialId);return sum+(m?unitCost(m)*Number(c.qty||0):0)},0)}
 function recordMovement(productId,qty,reason,notes=''){db.movements.unshift({id:id(),productId,qty,reason,notes,date:today()})}
 function render(){
@@ -126,7 +152,7 @@ function render(){
  document.getElementById('statStock').textContent=db.products.reduce((a,p)=>a+stockQty(p.id),0);
  document.getElementById('statSales').textContent=money(db.sales.reduce((a,s)=>a+s.subtotal,0));
  document.getElementById('recent').innerHTML=db.movements.slice(0,5).map(m=>{let p=db.products.find(x=>x.id===m.productId);return `<div class="item"><strong>${esc(p?.name||'Deleted product')}</strong><span class="muted">${esc(m.reason)} · ${m.qty>0?'+':''}${m.qty} · ${esc(m.date)}</span></div>`}).join('')||'No activity yet. Add a material or product to get started.';
- renderMaterials();renderProducts();renderProduction();renderInventory();renderSales();fillSelects();renderBackup();
+ renderMaterials();renderSuppliers();renderPurchases();renderProducts();renderProduction();renderInventory();renderSales();fillSelects();renderBackup();
 }
 function materialForm(m=null){
  let box=document.getElementById('materialForm');box.classList.remove('hidden');
@@ -141,11 +167,11 @@ function materialForm(m=null){
  </div><div class="actions"><button class="primary" onclick="saveMaterial('${m?.id||''}')">Save material</button><button class="secondary" onclick="closeForm('materialForm')">Cancel</button></div>`;
 }
 function saveMaterial(mid){let name=document.getElementById('mName').value.trim(),qty=Number(document.getElementById('mQty').value),cost=Number(document.getElementById('mCost').value);if(!name||qty<=0||cost<0){alert('Enter a name, a purchase quantity greater than zero, and a valid cost.');return}
- let obj={id:mid||id(),name,category:document.getElementById('mCat').value,unit:document.getElementById('mUnit').value,qty,cost,tax:Number(document.getElementById('mTax').value)||0,stock:Number(document.getElementById('mStock').value)||0};
+ let obj={id:mid||id(),name,category:document.getElementById('mCat').value,unit:document.getElementById('mUnit').value,qty,cost,openingQty:m?.openingQty??qty,openingCost:m?.openingCost??cost,tax:Number(document.getElementById('mTax').value)||0,stock:Number(document.getElementById('mStock').value)||0};
  let i=db.materials.findIndex(x=>x.id===mid);if(i>=0)db.materials[i]=obj;else db.materials.push(obj);closeForm('materialForm');save()}
 function closeForm(id){document.getElementById(id).classList.add('hidden')}
 function renderMaterials(){let el=document.getElementById('materialList');el.innerHTML=db.materials.map(m=>`<div class="item"><div class="row"><div><strong>${esc(m.name)}</strong><span class="muted">${esc(m.category)} · ${money(unitCost(m))}/${esc(m.unit)} · Stock: ${m.stock} ${esc(m.unit)}</span></div><span class="pill">${esc(m.unit)}</span></div><div class="actions"><button class="secondary small" onclick="materialForm(db.materials.find(x=>x.id==='${m.id}'))">Edit</button><button class="danger small" onclick="deleteMaterial('${m.id}')">Delete</button></div></div>`).join('')||'<div class="empty">No materials yet. Add your first yarn, ingredient or supply.</div>'}
-function deleteMaterial(mid){if(db.products.some(p=>(p.components||[]).some(c=>c.materialId===mid))){alert('This material is used in a product. Remove it from that product first.');return}if(confirm('Delete this material?')){db.materials=db.materials.filter(m=>m.id!==mid);save()}}
+function deleteMaterial(mid){if(db.products.some(p=>(p.components||[]).some(c=>c.materialId===mid))){alert('This material is used in a product. Remove it from that product first.');return}if(db.purchases.some(x=>x.materialId===mid)){alert('This material has purchase history. Keep it so your records and historical costs remain accurate.');return}if(confirm('Delete this material?')){db.materials=db.materials.filter(m=>m.id!==mid);save()}}
 function productForm(p=null){
  let box=document.getElementById('productForm');box.classList.remove('hidden');
  let components=p?.components||[];
@@ -168,7 +194,11 @@ function updateProductPreview(){let rows=[...document.querySelectorAll('#compone
 function saveProduct(pid){let name=document.getElementById('pName').value.trim();if(!name){alert('Enter a product name.');return}let components=[...document.querySelectorAll('#components .component')].map(r=>({materialId:r.querySelector('.cMaterial').value,qty:Number(r.querySelector('.cQty').value)||0})).filter(c=>c.materialId&&c.qty>0);let p={id:pid||id(),name,type:document.getElementById('pType').value,tracking:document.getElementById('pTracking').value,price:Number(document.getElementById('pPrice').value)||0,yield:Math.max(1,Number(document.getElementById('pYield').value)||1),notes:document.getElementById('pNotes').value,components};let i=db.products.findIndex(x=>x.id===pid);if(i>=0)db.products[i]=p;else db.products.push(p);closeForm('productForm');save()}
 function renderProducts(){document.getElementById('productList').innerHTML=db.products.map(p=>`<div class="item"><div class="row"><div><strong>${esc(p.name)}</strong><span class="muted">${esc(p.type)} · ${p.tracking==='individual'?'Individual tracking':'Quantity tracking'} · ${money(costPerUnit(p))} estimated material cost / unit</span></div><span class="pill">${money(p.price)}</span></div><div class="actions"><button class="secondary small" onclick="productForm(db.products.find(x=>x.id==='${p.id}'))">Edit</button><button class="danger small" onclick="deleteProduct('${p.id}')">Delete</button></div></div>`).join('')||'<div class="empty">No products yet. Add a crochet design or baking recipe.</div>'}
 function deleteProduct(pid){if(stockQty(pid)>0){alert('This product has stock. Sell or adjust the stock to zero before deleting it.');return}if(confirm('Delete this product?')){db.products=db.products.filter(p=>p.id!==pid);save()}}
-function fillSelects(){['prodProduct','adjustProduct','saleProduct'].forEach(id=>{let s=document.getElementById(id),old=s.value;s.innerHTML='<option value="">Choose a product…</option>'+db.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');if(db.products.some(p=>p.id===old))s.value=old});}
+function fillSelects(){
+ ['prodProduct','adjustProduct','saleProduct'].forEach(id=>{let s=document.getElementById(id),old=s.value;s.innerHTML='<option value="">Choose a product…</option>'+db.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');if(db.products.some(p=>p.id===old))s.value=old});
+ let bm=document.getElementById('buyMaterial'),oldm=bm.value;bm.innerHTML='<option value="">Choose a material…</option>'+db.materials.map(m=>`<option value="${m.id}">${esc(m.name)} (${esc(m.unit)})</option>`).join('');if(db.materials.some(m=>m.id===oldm))bm.value=oldm;
+ let bs=document.getElementById('buySupplier'),olds=bs.value;bs.innerHTML='<option value="">No supplier selected</option>'+db.suppliers.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');if(db.suppliers.some(x=>x.id===olds))bs.value=olds;
+}
 document.getElementById('prodProduct').addEventListener('change',updateProductionPreview);
 document.getElementById('saleProduct').addEventListener('change',updateSalePreview);
 document.getElementById('prodQty').addEventListener('input',updateProductionPreview);
@@ -191,10 +221,51 @@ function recordSale(){let p=db.products.find(x=>x.id===document.getElementById('
  let remain=q;for(let b of db.stock.filter(x=>x.productId===p.id&&x.qty>0)){let take=Math.min(remain,b.qty);b.qty-=take;remain-=take;if(!remain)break}
  let sale={id:id(),productId:p.id,qty:q,price,tax,subtotal:q*price,total:q*price+tax,date:document.getElementById('saleDate').value||today(),market:document.getElementById('saleMarket').value};db.sales.unshift(sale);recordMovement(p.id,-q,'Sale',sale.market);save();alert('Sale recorded and inventory updated.')}
 function renderSales(){document.getElementById('salesList').innerHTML=db.sales.slice(0,30).map(s=>{let p=db.products.find(x=>x.id===s.productId);return `<div class="item"><div class="row"><strong>${esc(p?.name||'Product')}</strong><strong>${money(s.total)}</strong></div><span class="muted">${s.qty} × ${money(s.price)} · Subtotal ${money(s.subtotal)} · Tax ${money(s.tax)} · ${esc(s.date)} ${s.market?'· '+esc(s.market):''}</span></div>`}).join('')||'<div class="empty">No sales recorded yet.</div>';updateSalePreview()}
-function renderBackup(){document.getElementById('dataSummary').textContent=`${db.materials.length} materials · ${db.products.length} products · ${db.production.length} production batches · ${db.sales.length} sales · ${db.movements.length} stock movements.`}
+
+function supplierForm(s=null){
+ let box=document.getElementById('supplierForm');box.classList.remove('hidden');
+ box.innerHTML=`<h3>${s?'Edit supplier':'New supplier'}</h3><div class="formgrid">
+ <div class="full"><label>Supplier / store name</label><input id="sName" value="${esc(s?.name||'')}" placeholder="e.g. Michaels"></div>
+ <div><label>Contact person (optional)</label><input id="sContact" value="${esc(s?.contact||'')}"></div>
+ <div><label>Phone (optional)</label><input id="sPhone" value="${esc(s?.phone||'')}"></div>
+ <div class="full"><label>Email or website (optional)</label><input id="sEmail" value="${esc(s?.email||'')}"></div>
+ <div class="full"><label>Notes</label><input id="sNotes" value="${esc(s?.notes||'')}" placeholder="Account details, preferred store, etc."></div>
+ </div><div class="actions"><button class="primary" onclick="saveSupplier('${s?.id||''}')">Save supplier</button><button class="secondary" onclick="closeForm('supplierForm')">Cancel</button></div>`;
+}
+function saveSupplier(sid){
+ let name=document.getElementById('sName').value.trim();if(!name){alert('Enter a supplier name.');return}
+ let obj={id:sid||id(),name,contact:document.getElementById('sContact').value.trim(),phone:document.getElementById('sPhone').value.trim(),email:document.getElementById('sEmail').value.trim(),notes:document.getElementById('sNotes').value.trim()};
+ let i=db.suppliers.findIndex(x=>x.id===sid);if(i>=0)db.suppliers[i]=obj;else db.suppliers.push(obj);
+ closeForm('supplierForm');save();
+}
+function renderSuppliers(){
+ document.getElementById('supplierList').innerHTML=db.suppliers.map(x=>`<div class="item"><strong>${esc(x.name)}</strong><span class="muted">${[x.contact,x.phone,x.email,x.notes].filter(Boolean).map(esc).join(' · ')||'No additional details'}</span><div class="actions"><button class="secondary small" onclick="supplierForm(db.suppliers.find(y=>y.id==='${x.id}'))">Edit</button><button class="danger small" onclick="deleteSupplier('${x.id}')">Delete</button></div></div>`).join('')||'<div class="empty">No suppliers saved yet. You can record purchases without selecting a supplier.</div>';
+}
+function deleteSupplier(sid){if(db.purchases.some(x=>x.supplierId===sid)){alert('This supplier is linked to purchase history. Keep the record so your history stays accurate.');return}if(confirm('Delete this supplier?')){db.suppliers=db.suppliers.filter(x=>x.id!==sid);save()}}
+function updateBuyPreview(){
+ let m=db.materials.find(x=>x.id===document.getElementById('buyMaterial').value),q=Number(document.getElementById('buyQty').value)||0,c=Number(document.getElementById('buyCost').value)||0;
+ document.getElementById('buyPreview').textContent=m?`Unit: ${m.unit} · Purchase unit cost: ${money(q>0?c/q:0)} per ${m.unit} · Current stock: ${m.stock} ${m.unit}. Tax is stored separately.`:'Choose a material to see its unit.';
+}
+document.getElementById('buyMaterial').addEventListener('change',updateBuyPreview);
+document.getElementById('buyQty').addEventListener('input',updateBuyPreview);
+document.getElementById('buyCost').addEventListener('input',updateBuyPreview);
+function recordPurchase(){
+ let m=db.materials.find(x=>x.id===document.getElementById('buyMaterial').value),q=Number(document.getElementById('buyQty').value),subtotal=Number(document.getElementById('buyCost').value),tax=Number(document.getElementById('buyTax').value)||0;
+ if(!m||q<=0||!Number.isFinite(subtotal)||subtotal<0||tax<0){alert('Choose a material and enter a valid quantity, pre-tax subtotal and tax.');return}
+ let supplierId=document.getElementById('buySupplier').value||null;
+ let purchase={id:id(),materialId:m.id,supplierId,qty:q,subtotal,tax,date:document.getElementById('buyDate').value||today(),receipt:document.getElementById('buyReceipt').value.trim(),payment:document.getElementById('buyPayment').value.trim(),notes:document.getElementById('buyNotes').value.trim(),unitCost:subtotal/q};
+ db.purchases.unshift(purchase);m.stock=Number(m.stock||0)+q;
+ document.getElementById('buyQty').value='';document.getElementById('buyCost').value='';document.getElementById('buyTax').value='0';document.getElementById('buyReceipt').value='';document.getElementById('buyPayment').value='';document.getElementById('buyNotes').value='';
+ save();alert(`Purchase saved. ${q} ${m.unit} added to ${m.name} stock.`);
+}
+function renderPurchases(){
+ document.getElementById('purchaseList').innerHTML=db.purchases.map(x=>{let m=db.materials.find(y=>y.id===x.materialId),sup=db.suppliers.find(y=>y.id===x.supplierId);return `<div class="item"><div class="row"><strong>${esc(m?.name||'Deleted material')}</strong><strong>${money(x.subtotal+x.tax)}</strong></div><span class="muted">${x.qty} ${esc(m?.unit||'units')} · Pre-tax ${money(x.subtotal)} · Tax ${money(x.tax)} · ${esc(x.date)}</span><span class="muted">${sup?'Supplier: '+esc(sup.name)+' · ':''}${x.receipt?'Receipt: '+esc(x.receipt)+' · ':''}${x.payment?'Payment: '+esc(x.payment)+' · ':''}${esc(x.notes||'')}</span><span class="muted">Purchase unit cost: ${money(x.unitCost)} / ${esc(m?.unit||'unit')}</span></div>`}).join('')||'<div class="empty">No purchases recorded yet.</div>';
+ updateBuyPreview();
+}
+function renderBackup(){document.getElementById('dataSummary').textContent=`${db.materials.length} materials · ${db.suppliers.length} suppliers · ${db.purchases.length} purchases · ${db.products.length} products · ${db.production.length} production batches · ${db.sales.length} sales · ${db.movements.length} stock movements.`}
 function exportData(){let blob=new Blob([JSON.stringify({...db,exportedAt:new Date().toISOString(),app:'Handmade Under the Stars Business Manager'},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`HUTS-backup-${today()}.json`;a.click();URL.revokeObjectURL(url)}
 function importData(){let f=document.getElementById('restoreFile').files[0];if(!f){alert('Choose a backup file first.');return}let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.materials)||!Array.isArray(x.products)||!Array.isArray(x.sales))throw Error();if(!confirm('Replace all current app data with this backup?'))return;db={...blank(),...x};save();alert('Backup restored.')}catch(e){alert('That file does not look like a valid app backup.')}};r.readAsText(f)}
-document.getElementById('prodDate').value=today();document.getElementById('saleDate').value=today();
+document.getElementById('prodDate').value=today();document.getElementById('saleDate').value=today();document.getElementById('buyDate').value=today();
 render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
