@@ -1,9 +1,31 @@
 {
+  "id": "./",
   "name": "Handmade Under the Stars \u2014 Business Manager",
   "short_name": "HUTS Manager",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f7f4fa",
   "theme_color": "#302842",
-  "description": "Private inventory, product costing and sales manager."
+  "description": "Private inventory, product costing and sales manager.",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }
