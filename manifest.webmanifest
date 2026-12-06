@@ -1,0 +1,9 @@
+{
+  "name": "Handmade Under the Stars \u2014 Business Manager",
+  "short_name": "HUTS Manager",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f7f4fa",
+  "theme_color": "#302842",
+  "description": "Private inventory, product costing and sales manager."
+}
