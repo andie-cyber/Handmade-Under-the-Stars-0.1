@@ -166,9 +166,13 @@ function materialForm(m=null){
  <div><label>Current stock (${esc(m?.unit||'unit')})</label><input id="mStock" type="number" min="0" step="any" value="${m?.stock??m?.qty??''}"></div>
  </div><div class="actions"><button class="primary" onclick="saveMaterial('${m?.id||''}')">Save material</button><button class="secondary" onclick="closeForm('materialForm')">Cancel</button></div>`;
 }
-function saveMaterial(mid){let name=document.getElementById('mName').value.trim(),qty=Number(document.getElementById('mQty').value),cost=Number(document.getElementById('mCost').value);if(!name||qty<=0||cost<0){alert('Enter a name, a purchase quantity greater than zero, and a valid cost.');return}
- let obj={id:mid||id(),name,category:document.getElementById('mCat').value,unit:document.getElementById('mUnit').value,qty,cost,openingQty:m?.openingQty??qty,openingCost:m?.openingCost??cost,tax:Number(document.getElementById('mTax').value)||0,stock:Number(document.getElementById('mStock').value)||0};
- let i=db.materials.findIndex(x=>x.id===mid);if(i>=0)db.materials[i]=obj;else db.materials.push(obj);closeForm('materialForm');save()}
+function saveMaterial(mid){
+ let name=document.getElementById('mName').value.trim(),qty=Number(document.getElementById('mQty').value),cost=Number(document.getElementById('mCost').value);
+ if(!name||qty<=0||!Number.isFinite(cost)||cost<0){alert('Enter a name, a purchase quantity greater than zero, and a valid cost.');return}
+ let existing=db.materials.find(x=>x.id===mid);
+ let obj={id:mid||id(),name,category:document.getElementById('mCat').value,unit:document.getElementById('mUnit').value,qty,cost,openingQty:existing?.openingQty??existing?.qty??qty,openingCost:existing?.openingCost??existing?.cost??cost,tax:Number(document.getElementById('mTax').value)||0,stock:Number(document.getElementById('mStock').value)||0};
+ let i=db.materials.findIndex(x=>x.id===mid);if(i>=0)db.materials[i]=obj;else db.materials.push(obj);closeForm('materialForm');save()
+}
 function closeForm(id){document.getElementById(id).classList.add('hidden')}
 function renderMaterials(){let el=document.getElementById('materialList');el.innerHTML=db.materials.map(m=>`<div class="item"><div class="row"><div><strong>${esc(m.name)}</strong><span class="muted">${esc(m.category)} · ${money(unitCost(m))}/${esc(m.unit)} · Stock: ${m.stock} ${esc(m.unit)}</span></div><span class="pill">${esc(m.unit)}</span></div><div class="actions"><button class="secondary small" onclick="materialForm(db.materials.find(x=>x.id==='${m.id}'))">Edit</button><button class="danger small" onclick="deleteMaterial('${m.id}')">Delete</button></div></div>`).join('')||'<div class="empty">No materials yet. Add your first yarn, ingredient or supply.</div>'}
 function deleteMaterial(mid){if(db.products.some(p=>(p.components||[]).some(c=>c.materialId===mid))){alert('This material is used in a product. Remove it from that product first.');return}if(db.purchases.some(x=>x.materialId===mid)){alert('This material has purchase history. Keep it so your records and historical costs remain accurate.');return}if(confirm('Delete this material?')){db.materials=db.materials.filter(m=>m.id!==mid);save()}}
